@@ -29,6 +29,7 @@ img{max-width:100%}[hidden]{display:none!important}
 @font-face{font-family:"Share Tech Mono";font-style:normal;font-weight:400;font-display:swap;src:url(polices/share-tech-mono.woff2) format("woff2")}
 @font-face{font-family:"Oswald";font-style:normal;font-weight:600;font-display:swap;src:url(polices/oswald-600.woff2) format("woff2")}
 @font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:600;font-display:swap;src:url(polices/barlow-condensed-600.woff2) format("woff2")}
+@font-face{font-family:"DSEG7 Classic";font-style:normal;font-weight:700;font-display:swap;src:url(polices/dseg7-classic-bold.woff2) format("woff2")}
 /* Layout: une colonne de téléphone, écran "machine" en tête, barre d'onglets en bas */
 :root{
   --card2:#e6e9f2; --fg2:#3a4060; --bg:#ffffff; --surface:#f3f5fa; --fg:#151a2e; --muted:#5b627d; --line:#d6dbe8;
@@ -38,7 +39,7 @@ img{max-width:100%}[hidden]{display:none!important}
   --t-bleu:#2f6fd6; --t-blanc:#8b93a8; --t-rouge:#c8322b;
   --display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;
   --body:"Atkinson Hyperlegible","Segoe UI",system-ui,sans-serif;
-  --mono:"Share Tech Mono",ui-monospace,"Consolas",monospace; --big:"Oswald","Arial Narrow",sans-serif; --bc:"Barlow Condensed","Arial Narrow",sans-serif;
+  --mono:"Share Tech Mono",ui-monospace,"Consolas",monospace; --big:"Oswald","Arial Narrow",sans-serif; --seg:"DSEG7 Classic","Oswald","Arial Narrow",sans-serif; --bc:"Barlow Condensed","Arial Narrow",sans-serif;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#000000; --surface:#1C1C1E; --card2:#2C2C2E; --fg:#F2F2F7; --fg2:#D1D1D6; --muted:#98989D; --line:#3A3A3C;
@@ -108,8 +109,9 @@ input[type=time],input[type=date],[data-sfrom],[data-sto],#margin{font-size:1.1r
 .appl svg{width:28px;height:28px}
 .hero{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;padding-block:14px 6px}
 .hero .lbl{font-size:.75rem;font-weight:700;letter-spacing:.16em;color:var(--muted);text-transform:uppercase}
-.hero .big{font-family:var(--big);font-weight:600;font-variant-numeric:tabular-nums;color:var(--accent);font-size:clamp(6rem,36vw,9.5rem);line-height:1;text-shadow:0 0 22px rgba(253,201,42,.28)}
-.hero .big small{font-size:.38em;margin-left:.05em}
+.hero .big{font-family:var(--seg);font-weight:700;font-variant-numeric:tabular-nums;color:var(--accent);font-size:clamp(5rem,30vw,8rem);letter-spacing:.02em;line-height:1;text-shadow:0 0 22px rgba(253,201,42,.28)}
+.hero .big small{font-family:var(--big);font-weight:600;font-size:.45em;margin-left:.08em;letter-spacing:0}
+.hero .big.t4{font-size:clamp(3.2rem,18vw,5rem)}
 .hero .sub{font-size:1.05rem;color:var(--fg2)}
 .hero .sub b{color:var(--fg)}
 .hero.off .big{color:var(--line);text-shadow:none}
@@ -413,7 +415,7 @@ function pctLine(sel,ap,cyc,bestCost){if(!pro())return '';const ec=economics(cyc
 function slotLine(sel,ap,cyc,bestCost){const pt=plageTxt(sel,cyc),pl=pctLine(sel,ap,cyc,bestCost);
   return `<span class="slot ${pt.bad?'bad':'ok'}">${pt.txt}</span>${pl?`<span class="cost">${pl}</span>`:''}`}
 function heroInner(sel,ap,cyc,now,bestCost){
-  const big=sel.launch?`<span class="lbl">Pas de différé · lance-le à la main à</span><div class="big">${fT(sel.st).replace(':','<small>h</small>')}</div>
+  const big=sel.launch?`<span class="lbl">Pas de différé · lance-le à la main à</span><div class="big t4">${fT(sel.st).replace(':','<small>h</small>')}</div>
       <span class="sub">${esc(cyc.name)} · se termine à <b>${fT(sel.en)}</b> ${esc(dayLbl(sel.en,now))}</span>`
     :`<span class="lbl">${ap.mode==='start'?'Départ différé à régler':'Fin différée à régler'}</span>
       <div class="big">${Math.floor(sel.k/60)}<small>h${sel.k%60?pad(sel.k%60):''}</small></div>
