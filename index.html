@@ -185,7 +185,8 @@ details.opts .inner{padding:0 16px 16px;display:flex;flex-direction:column;gap:1
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .stat{display:flex;flex-direction:column;gap:2px}
 .stat b{font-family:var(--display);font-size:1.35rem;font-variant-numeric:tabular-nums}
-.hist{display:grid;grid-template-columns:1fr auto auto;gap:6px 12px;align-items:center;font-size:.92rem;font-variant-numeric:tabular-nums}
+.hrow{display:grid;grid-template-columns:1fr auto auto;gap:0 12px;align-items:center}
+.hist{display:grid;gap:6px;font-size:.92rem;font-variant-numeric:tabular-nums}
 .hist .when{color:var(--muted);font-size:.8rem}
 .pro-card{border:1px dashed var(--pro);background:var(--pro-bg)}
 .pro-card ul{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:4px}
@@ -206,6 +207,52 @@ nav.tabs button[aria-current=page]{color:var(--accent-txt,var(--accent))}
 <nav class="tabs" id="tabs"></nav>
 
 <script>
+/* ===== Glisser pour supprimer : module commun aux Applis Malines =====
+   Ligne tirée vers la gauche : suppression, avec « Annuler ». Les boutons Supprimer passent aussi par proposer().
+   « Annuler » reste au moins 20 s, puis part au toucher suivant ; r.fragile : part dès que perime() signale un autre changement.
+   lignes : { sélecteur: ligne => ({ texte, annuler }) } ; la fonction supprime et dit comment remettre. */
+const Glisser=(()=>{
+  let O=null,g=null,barre=null,minuteur=0,mur=false,fragile=false,fait=0;
+  const seuil=()=>Math.min(140,g.l.offsetWidth*.4);
+  const poser=v=>{const w=-v;g.dx=v;g.l.style.transform=v?`translateX(${v}px)`:'';g.l.style.clipPath=v?`inset(0 ${v}px 0 ${w}px)`:'';g.fond.style.width=w+'px';g.fond.classList.toggle('pret',w>=seuil())};
+  const ranger=(l,fond)=>{fond.remove();l.classList.remove('gls');l.style.transform=l.style.clipPath=l.style.transition=''};
+  const lacher=()=>{const x=g;g=null;if(x&&x.sens)ranger(x.l,x.fond);return x};
+  const fermer=()=>{clearTimeout(minuteur);if(barre)barre.remove();barre=null;mur=fragile=false};
+  const perime=()=>{if(fragile)fermer()};
+  function proposer(r){fermer();if(!r)return;fragile=!!r.fragile;fait=Date.now();barre=document.createElement('div');barre.className='gls-barre';barre.setAttribute('role','status');
+    const t=document.createElement('span'),b=document.createElement('button');t.textContent=r.texte;b.type='button';b.textContent='Annuler';
+    
+    // Au lever du doigt : juste après un glissé, Android peut avaler le clic
+    const oui=()=>{if(b.isConnected){fermer();r.annuler()}};b.addEventListener('click',oui);b.addEventListener('pointerup',e=>{if(e.button)return;avaler();oui()});barre.append(t,b);
+    const m=O.menu&&document.querySelector(O.menu);barre.style.setProperty('--h',(m?m.offsetHeight:0)+'px');
+    document.body.append(barre);minuteur=setTimeout(()=>{mur=true},20000)}
+  const avaler=()=>{const s=e=>{e.preventDefault();e.stopImmediatePropagation()};document.addEventListener('click',s,true);setTimeout(()=>document.removeEventListener('click',s,true),60)};
+  function init(o){O=o;const sel=Object.keys(o.lignes).join(','),u=o.ui,st=document.createElement('style');
+    st.textContent=`${sel}{touch-action:pan-y}
+.gls{position:relative;transition:none;user-select:none;-webkit-user-select:none}
+.gls-fond{position:absolute;top:0;bottom:0;left:100%;display:flex;align-items:center;justify-content:flex-end;overflow:hidden;box-sizing:border-box;border-radius:8px;background:var(${u.carte});color:var(${u.texte});font-weight:700;font-size:15px;white-space:nowrap}
+.gls-fond>span{flex:none;padding:0 14px}.gls-fond.pret{background:#b3261e;color:#fff}
+.gls-barre{position:fixed;z-index:55;left:12px;right:12px;bottom:calc(12px + var(--h,0px) + env(safe-area-inset-bottom,0px));max-width:480px;margin:0 auto;box-sizing:border-box;display:flex;align-items:center;gap:12px;padding:6px 6px 6px 16px;border-radius:12px;background:var(${u.texte});color:var(${u.fond});font-size:16px;line-height:1.3;box-shadow:0 6px 24px rgba(0,0,0,.4)}
+.gls-barre span{flex:1;min-width:0;overflow-wrap:anywhere}
+.gls-barre button{flex:none;min-height:48px;padding:0 16px;border:1px solid var(${u.fond});border-radius:8px;background:none;color:var(${u.fond});font:inherit;font-weight:700;cursor:pointer}`;
+    document.head.append(st);
+    document.addEventListener('pointerdown',e=>{if(!e.isPrimary)return;lacher();const c=e.target;if(mur&&!barre.contains(c))fermer();
+      if(e.button||!c.closest||(o.sauf&&c.closest(o.sauf))||c===document.activeElement&&c.matches('input')||(e.pointerType==='mouse'&&c.matches('input')))return;
+      const l=c.closest(sel);if(l)g={l,id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,sens:false,agir:o.lignes[Object.keys(o.lignes).find(s=>l.matches(s))]}});
+    document.addEventListener('pointermove',e=>{if(!g||e.pointerId!==g.id)return;if(!g.l.isConnected){g=null;return}
+      const x=e.clientX-g.x,y=e.clientY-g.y;
+      if(!g.sens){if(Math.hypot(x,y)<10)return;if(x>0||Math.abs(x)<=Math.abs(y)){g=null;return}
+        g.sens=true;g.l.classList.add('gls');g.l.style.transition='none';g.fond=document.createElement('div');g.fond.className='gls-fond';g.fond.setAttribute('aria-hidden','true');g.fond.innerHTML='<span>Supprimer</span>';g.l.append(g.fond);
+        try{g.l.setPointerCapture(g.id)}catch(err){}}
+      poser(Math.min(0,x))});
+    document.addEventListener('pointerup',e=>{if(!g||e.pointerId!==g.id)return;const oui=g.sens&&g.l.isConnected&&-g.dx>=seuil();if(g.sens)avaler();
+      const x=lacher();if(oui){const r=x.agir(x.l);if(r)proposer(r)}});
+    // Double toucher : la ligne suivante arrive sous le doigt, elle ne doit pas partir aussi
+    document.addEventListener('click',e=>{if(barre&&Date.now()-fait<600&&!barre.contains(e.target)){e.preventDefault();e.stopImmediatePropagation()}},true);
+    document.addEventListener('pointercancel',e=>{if(g&&e.pointerId===g.id)lacher()})}
+  return{init,proposer,perime,fermer};
+})();
+
 /* ===== Couleurs de l'appli : module commun aux Applis Malines (règle du 24/12/2026 : tout est personnalisable) =====
    Chaque appli décrit ses éléments (variable CSS, rôle). On enregistre les choix bruts ; à l'affichage, une couleur qui rendrait
    le texte illisible est rapprochée du noir ou du blanc. Sans aucun choix, rien n'est touché : l'appli garde ses couleurs d'origine. */
@@ -404,7 +451,7 @@ const DEF_APPL=[
 const clone=o=>JSON.parse(JSON.stringify(o));
 
 function load(k,d){try{const v=localStorage.getItem(K+k);return v?JSON.parse(v):clone(d)}catch(e){return clone(d)}}
-function save(){try{localStorage.setItem(K+'settings',JSON.stringify(S));localStorage.setItem(K+'appl',JSON.stringify(A));localStorage.setItem(K+'hist',JSON.stringify(H))}catch(e){}}
+function save(){Glisser.perime();try{localStorage.setItem(K+'settings',JSON.stringify(S));localStorage.setItem(K+'appl',JSON.stringify(A));localStorage.setItem(K+'hist',JSON.stringify(H))}catch(e){}}
 let S=load('settings',DEF_SETTINGS), A=load('appl',DEF_APPL), H=load('hist',[]);
 /* Consommation : valeur saisie pour le cycle, sinon estimation = puissance moyenne de l'appareil x durée */
 function defPower(n){n=(n||'').toLowerCase();return /s[eè]che/.test(n)?1.0:/vaisselle/.test(n)?0.26:/linge/.test(n)?0.3:0.5}
@@ -704,7 +751,7 @@ function renderAppl(){
         <label class="field">Différé maximum (h)<input type="number" id="amax-${ai}" data-amax="${ai}" min="1" max="48" value="${a.maxDelay}"></label>
         <label class="field">Pas de réglage<select id="astep-${ai}" data-astep="${ai}"><option value="60"${a.step==60?' selected':''}>1 heure</option><option value="30"${a.step==30?' selected':''}>30 min</option></select></label></div>`}
     const hidden=a.cycles.length-visCycles(a).length,full=!pro()&&a.cycles.length>=FREE_CYCLES;
-    h+=`<span class="eyebrow">Cycles${pro()?'':` · ${Math.min(a.cycles.length,FREE_CYCLES)} sur ${FREE_CYCLES}`}</span><p class="note">Touche l'étoile ☆ pour choisir le cycle proposé en premier.</p><div class="list">`+visCycles(a).map((c,ci)=>`<div class="cycle">
+    h+=`<span class="eyebrow">Cycles${pro()?'':` · ${Math.min(a.cycles.length,FREE_CYCLES)} sur ${FREE_CYCLES}`}</span><p class="note">Touche l'étoile ☆ pour choisir le cycle proposé en premier. Glisse un cycle vers la gauche pour le supprimer.</p><div class="list">`+visCycles(a).map((c,ci)=>`<div class="cycle" data-ligne="${ai}|${ci}">
        <button class="star-btn" data-fav="${ai}|${ci}" aria-pressed="${!!c.fav}" aria-label="${c.fav?'Cycle favori':'Mettre ce cycle en favori'}" title="${c.fav?'Cycle favori':'Mettre en favori'}">${c.fav?'★':'☆'}</button>
        <input id="cn-${ai}-${ci}" data-cname="${ai}|${ci}" value="${esc(c.name)}" aria-label="Nom du cycle">
        <button class="icon-btn" data-cdel="${ai}|${ci}" aria-label="Supprimer le cycle">✕</button>
@@ -735,12 +782,12 @@ function renderHist(){
     <div class="stat"><span class="eyebrow">${P_?"Économisé":"Cycles"}</span>${P_?`<b>${pcm!=null?pcm+' %':'–'}</b>`:`<b>${H.length} cycle${H.length>1?'s':''}</b>`}</div></div>
     <p class="note">${P_?'Comparé au même cycle lancé en heures pleines. Les montants précédés de ≈ sont des estimations ; seuls les programmes enregistrés depuis l\'étiquette énergie utilisent la consommation officielle.':'Tes cycles sont bien enregistrés. Les montants économisés s\'affichent avec la version Pro.'}</p></div>`;
   if(!P_){h+=proCard()+`<div class="panel"><span class="eyebrow">Derniers cycles</span><div class="hist">${[...H].sort((a,b)=>b.t-a.t).slice(0,30).map(x=>`
-    <div><div>${esc(x.appl)} · ${esc(x.cycle)}</div><div class="when">${new Date(x.t).toLocaleDateString('fr-FR',{day:'numeric',month:'short'})} ${fT(x.t)}</div></div>
-    <b class="muted">🔒</b><button class="icon-btn" data-hdel="${x.id}" aria-label="Supprimer">✕</button>`).join('')||'<p class="note">Aucun cycle enregistré pour l\'instant.</p>'}</div></div>`;app.innerHTML=h;return}
+    <div class="hrow"><div><div>${esc(x.appl)} · ${esc(x.cycle)}</div><div class="when">${new Date(x.t).toLocaleDateString('fr-FR',{day:'numeric',month:'short'})} ${fT(x.t)}</div></div>
+    <b class="muted">🔒</b><button class="icon-btn" data-hdel="${x.id}" aria-label="Supprimer">✕</button></div>`).join('')||'<p class="note">Aucun cycle enregistré pour l\'instant.</p>'}</div></div>`;app.innerHTML=h;return}
   if(!H.length)h+=`<div class="panel encart"><p class="note">Aucun cycle enregistré. Après avoir programmé la machine, touche « J'ai lancé ce cycle » dans l'onglet Différé.</p></div>`;
   else h+=`<div class="panel"><span class="eyebrow">Derniers cycles</span><div class="hist">${[...H].sort((a,b)=>b.t-a.t).slice(0,60).map(x=>`
-    <div><div>${esc(x.appl)} · ${esc(x.cycle)}</div><div class="when">${new Date(x.t).toLocaleDateString('fr-FR',{day:'numeric',month:'short'})} ${fT(x.t)}</div></div>
-    <b style="color:var(--ok)">${x.saving!=null?(x.est===false?'':'≈ ')+eur(x.saving):'–'}</b><button class="icon-btn" data-hdel="${x.id}" aria-label="Supprimer">✕</button>`).join('')}</div></div>`;
+    <div class="hrow"><div><div>${esc(x.appl)} · ${esc(x.cycle)}</div><div class="when">${new Date(x.t).toLocaleDateString('fr-FR',{day:'numeric',month:'short'})} ${fT(x.t)}</div></div>
+    <b style="color:var(--ok)">${x.saving!=null?(x.est===false?'':'≈ ')+eur(x.saving):'–'}</b><button class="icon-btn" data-hdel="${x.id}" aria-label="Supprimer">✕</button></div>`).join('')}</div></div>`;
   app.innerHTML=h;
 }
 
@@ -764,7 +811,7 @@ function renderSettings(){
       <label class="field">Au (jj/mm)<input id="st-${si}" data-sto="${si}" value="${esc(s.to)}"></label></div>`;
     for(const ty of ['hsc','hc','hp']){
       h+=`<div class="group"><h3><span class="dot t-${ty}"></span>Heures ${TYPES[ty].toLowerCase()}${!S.tempo?`<span style="margin-left:auto" class="${pro()?'':'locked'}">${priceInput(`p-${si}-${ty}`,`data-price="${si}|${ty}"`,s.price&&s.price[ty],!pro())}</span>`:''}</h3>`;
-      (s[ty]||[]).forEach((r,ri)=>{h+=`<div class="range"><input type="time" id="r-${si}-${ty}-${ri}-0" data-r="${si}|${ty}|${ri}|0" value="${esc(r[0])}" aria-label="Début"> à <input type="time" id="r-${si}-${ty}-${ri}-1" data-r="${si}|${ty}|${ri}|1" value="${esc(r[1])}" aria-label="Fin"><button class="icon-btn" data-rdel="${si}|${ty}|${ri}" aria-label="Supprimer la plage">✕</button></div>`});
+      (s[ty]||[]).forEach((r,ri)=>{h+=`<div class="range" data-ligne="${si}|${ty}|${ri}"><input type="time" id="r-${si}-${ty}-${ri}-0" data-r="${si}|${ty}|${ri}|0" value="${esc(r[0])}" aria-label="Début"> à <input type="time" id="r-${si}-${ty}-${ri}-1" data-r="${si}|${ty}|${ri}|1" value="${esc(r[1])}" aria-label="Fin"><button class="icon-btn" data-rdel="${si}|${ty}|${ri}" aria-label="Supprimer la plage">✕</button></div>`});
       h+=`<button class="btn small" style="align-self:flex-start" data-radd="${si}|${ty}">+ plage</button></div>`;
     }
     h+=`</div>`;
@@ -833,28 +880,24 @@ app.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return
   else if(d.target){S.target=d.target;ui.pick=null;save();render()}
   else if(d.couleurs!==undefined)Couleurs.ouvrir();
   else if(d.themeSet){S.theme=d.themeSet;save();applyTheme();applyColors();render()}
-  else if(d.colreset!==undefined){S.colors={hsc:null,hc:null,hp:null};save();applyColors();render()}
+  else if(d.colreset!==undefined)remettre('Couleurs des plages remises à l\'origine',()=>{S.colors={hsc:null,hc:null,hp:null};save();applyColors()});
   else if(d.export!==undefined){const code=exportCode();ui.exportShow=true;
     const done=m=>{ui.exportMsg=m;render()};
     try{navigator.clipboard.writeText(code).then(()=>done('Code copié.'),()=>done('Sélectionne le code ci-dessous et copie-le.'))}catch(e){done('Sélectionne le code ci-dessous et copie-le.')}}
-  else if(d.import!==undefined){try{importCode(document.getElementById('importBox').value);ui.importMsg='Réglages importés.'}catch(e){ui.importMsg='Code non reconnu : copie-le en entier depuis la version gratuite.'}render()}
+  else if(d.import!==undefined){try{const code=document.getElementById('importBox').value;remettre('Réglages remplacés par l\'import',()=>{importCode(code);ui.importMsg='Réglages importés.'})}catch(e){ui.importMsg='Code non reconnu : copie-le en entier depuis la version gratuite.'}render()}
   else if(d.log){const now=getNow(),ap=curAppl(),cyc=curCycle(ap);
     const sel=currentSel(now,ap,cyc).sel;if(!sel)return;const ec=economics(cyc,sel,ap);
     H.push({id:'h'+Date.now(),t:sel.st,at:Date.now(),en:sel.en,ap:ap.id,cid:cyc.id,appl:ap.name,cycle:cyc.name,est:!isLabel(cyc),kwh:ec?ec.kwh:cycKwh(ap,cyc),cost:ec?ec.cost:null,saving:ec?ec.saving:null});save();
     try{navigator.vibrate&&navigator.vibrate(40)}catch(e){}render()}
   else if(d.unlog){H=H.filter(x=>x.id!==d.unlog);save();render()}
-  else if(d.hdel){H=H.filter(x=>x.id!==d.hdel);save();render()}
+  else if(d.hdel||d.cdel||d.rdel||d.adel||d.sdel){const k=['hdel','cdel','rdel','adel','sdel'].find(x=>d[x]);Glisser.proposer(EFFACER[k](d[k]))}
   else if(d.fav){const[ai,ci]=P(d.fav).map(Number),cs=A[ai].cycles,was=cs[ci].fav;cs.forEach(c=>c.fav=false);cs[ci].fav=!was;save();render()}
-  else if(d.cdel){const[ai,ci]=P(d.cdel).map(Number);A[ai].cycles.splice(ci,1);save();render()}
   else if(d.cadd&&(pro()||A[+d.cadd].cycles.length<FREE_CYCLES)){A[+d.cadd].cycles.push(mkC('Nouveau cycle',60,null));save();render()}
   else if(d.aadd!==undefined&&pro()){A.push({id:'a'+Date.now(),name:'Nouvel appareil',power:0.5,mode:'start',minDelay:1,maxDelay:24,step:60,noDelay:false,cycles:[mkC('Cycle',60,null,true)]});save();render()}
-  else if(d.adel&&pro()){A.splice(+d.adel,1);if(!A.find(a=>a.id===ui.applId))ui.applId=A[0]&&A[0].id;save();render()}
   else if(d.amode){const[ai,m]=P(d.amode);A[+ai].mode=m;save();render()}
   else if(d.radd){const[si,ty]=P(d.radd);(S.seasons[+si][ty]=S.seasons[+si][ty]||[]).push(['00:00','01:00']);S.offerId='custom';save();render()}
-  else if(d.rdel){const[si,ty,ri]=P(d.rdel);S.seasons[+si][ty].splice(+ri,1);S.offerId='custom';save();render()}
   else if(d.sadd!==undefined){S.seasons.push({name:'Nouvelle période',from:'01/01',to:'31/12',hsc:[],hc:[],hp:[],price:{hsc:null,hc:null,hp:null}});S.offerId='custom';save();render()}
-  else if(d.sdel){S.seasons.splice(+d.sdel,1);S.offerId='custom';save();render()}
-  else if(d.reset!==undefined){if(ui.resetArmed){S=clone(DEF_SETTINGS);A=clone(DEF_APPL);ui.applId=A[0].id;ui.resetArmed=false;save();applyTheme();applyColors()}else ui.resetArmed=true;render()}
+  else if(d.reset!==undefined){if(ui.resetArmed){remettre('Tout est remis par défaut',()=>{S=clone(DEF_SETTINGS);A=clone(DEF_APPL);ui.applId=A[0].id;ui.resetArmed=false;save();applyTheme();applyColors()})}else{ui.resetArmed=true;render()}}
 });
 
 app.addEventListener('change',e=>{const t=e.target,d=t.dataset;
@@ -865,7 +908,7 @@ app.addEventListener('change',e=>{const t=e.target,d=t.dataset;
   if(t.id==='endAt'){ui.endAt=t.value;ui.pick=null;render();return}
   if(d.colpick){S.colors[d.colpick]=t.value;save();applyColors();render();return}
   if(t.id==='margin'){S.margin=Math.max(0,+t.value||0);save();return}
-  if(t.id==='offer'){const o=OFFERS[t.value];if(!o||(o.pro&&!pro()))return;S.offerId=t.value;S.tempo=!!o.tempo;if(o.seasons)S.seasons=clone(o.seasons);save();render();if(S.tempo)fetchTempo();return}
+  if(t.id==='offer'){const o=OFFERS[t.value];if(!o||(o.pro&&!pro()))return;remettre('Offre changée : horaires et prix remplacés',()=>{S.offerId=t.value;S.tempo=!!o.tempo;if(o.seasons)S.seasons=clone(o.seasons);save()});if(S.tempo)fetchTempo();return}
   if(d.tp){const[c,ty]=P(d.tp);S.tempoPrices[c][ty]=num(t.value);save();return}
   if(d.price){const[si,ty]=P(d.price);const s=S.seasons[+si];s.price=s.price||{};s.price[ty]=num(t.value);save();return}
   if(d.aname){A[+d.aname].name=t.value.trim()||'Appareil';save();return}
@@ -885,6 +928,26 @@ app.addEventListener('change',e=>{const t=e.target,d=t.dataset;
 });
 
 setInterval(()=>{if(ui.tab==='calc'&&ui.timeMode==='phone'&&!document.activeElement.matches('input,select'))render()},30000);
+/* Tout ce qui s'efface ou s'écrase peut être annulé */
+const remettre=(texte,agir)=>{const id=ui.applId,cs=clone(S),ca=clone(A),ch=clone(H);agir();render();
+  Glisser.proposer({texte,fragile:true,annuler:()=>{S=cs;A=ca;H=ch;ui.applId=id;ui.pick=null;save();applyTheme();applyColors();render()}})};
+const EFFACER={
+  hdel(id){const x=H.find(y=>y.id===id);if(!x)return null;H=H.filter(y=>y.id!==id);save();render();
+    return{texte:x.cycle+' supprimé',annuler:()=>{if(!H.some(y=>y.id===id)){H.push(x);save();render()}}}},
+  cdel(v){const[ai,ci]=P(v).map(Number),a=A[ai],c=a&&a.cycles[ci];if(!c)return null;a.cycles.splice(ci,1);save();render();
+    return{texte:c.name+' supprimé',annuler:()=>{if(A.includes(a)){if(a.cycles.some(y=>y.fav))c.fav=false;a.cycles.splice(ci,0,c);save();render()}}}},
+  rdel(v){const[si,ty,ri]=P(v),s=S.seasons[+si],r=s&&s[ty]&&s[ty][+ri],offre=S.offerId;if(!r)return null;s[ty].splice(+ri,1);S.offerId='custom';save();render();
+    return{texte:'Plage '+r[0]+' à '+r[1]+' supprimée',annuler:()=>{if(S.seasons.includes(s)){s[ty].splice(+ri,0,r);if(S.offerId==='custom')S.offerId=offre;save();render()}}}},
+  adel(v){const i=+v,a=A[i],id=ui.applId;if(!a||!pro())return null;A.splice(i,1);if(!A.find(x=>x.id===ui.applId))ui.applId=A[0]&&A[0].id;save();render();
+    return{texte:a.name+' supprimé',annuler:()=>{if(!A.includes(a)){A.splice(i,0,a);ui.applId=id;save();render()}}}},
+  sdel(v){const i=+v,l=S.seasons,s=l[i],offre=S.offerId;if(!s)return null;l.splice(i,1);S.offerId='custom';save();render();
+    return{texte:'Période « '+s.name+' » supprimée',annuler:()=>{if(S.seasons===l&&!l.includes(s)){l.splice(i,0,s);if(S.offerId==='custom')S.offerId=offre;save();render()}}}}};
+/* Glisser vers la gauche : cycles, plages horaires et cycles enregistrés */
+Glisser.init({ui:{fond:'--bg',carte:'--line',texte:'--fg'},menu:'#tabs',lignes:{
+  '.hrow':l=>EFFACER.hdel(l.querySelector('[data-hdel]').dataset.hdel),
+  '.cycle[data-ligne]':l=>EFFACER.cdel(l.dataset.ligne),
+  '.range[data-ligne]':l=>EFFACER.rdel(l.dataset.ligne)}});
+
 /* Couleurs de l'interface : rangées dans S.couleurs, donc comprises dans le transfert et la remise à zéro */
 Couleurs.init({lire:()=>S.couleurs,ecrire:v=>{S.couleurs=v;save()},apres:()=>render(),
  theme:()=>S.theme==='light'?'light':'dark',themes:[['dark','Fond noir'],['light','Fond blanc']],clair:()=>S.theme==='light',
